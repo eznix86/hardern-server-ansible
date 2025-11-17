@@ -1,19 +1,12 @@
-[derp_servers]
-derp-node ansible_host=103.164.57.189 ansible_user=root
+[harden_servers]
+server1 ansible_host=YOUR_SERVER_IP ansible_user=root
 
 
-[derp_servers:vars]
-derper_domain=derp.tailscale.example.com
-derper_region_id=900
-derper_region_code=ind
-derper_region_name=Indonesia
-derper_bin_path=/root/go/bin/derper
-derper_user=root
-derper_public_ipv4=103.164.57.189
-# This is based on this https://github.com/stamparm/ipsum/tree/master/levels
-# max is level 8
+[harden_servers:vars]
+# IP blacklist level based on https://github.com/stamparm/ipsum/tree/master/levels
+# Range: 1-8 (8 is most restrictive)
 firewall_level=3
-# https://www.abuseipdb.com/login
-# This reports to abuseipdb, this helps you indirectly
+# Report banned IPs to AbuseIPDB (https://www.abuseipdb.com/login)
+# This helps the security community by sharing attack data
 report_to_abuseipdb=false
 abuseipdb_apikey=

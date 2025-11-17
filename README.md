@@ -1,85 +1,186 @@
-# Tailscale DERP Ansible
-
-> [!IMPORTANT]  
-> This project is considered **feature-complete** — it already does what it is intended to do.  
-> I may add small improvements or fixes when necessary, but no major new features are planned.  
-> You are welcome to **contribute**, or **fork** the project to extend it further.
+# Ubuntu Server Hardening Ansible
 
 ## Overview
 
-This playbook helps you to self-host a **Tailscale DERP server** on Ubuntu/Debian. It is designed to run on **bare-metal**, since DERP does not work reliably behind firewalls, NAT, or load balancers. Custom DERP servers require direct, be on a publicly accessible network.
+This Ansible playbook provides a comprehensive security hardening setup for Ubuntu/Debian servers. It's designed to work on bare-metal, VPS.
 
-Tailscale does not provide automatic updates for DERP, so this playbook configures a **cron job** to keep it up to date ([Tailscale docs](https://tailscale.com/kb/1118/custom-derp-servers#limitations)).
 
-For security, the playbook restricts access so that only DERP traffic is allowed.
+The playbook is fully **idempotent** and can be run multiple times safely.
 
-This includes:
+## Security Features
 
-- self-update (Debian/Ubuntu only)
-- ssh-hardening **(don't forget to add your SSH keys so you do not get kicked out)**
-- firewall (UFW)
-    - Allows only port 80, 443, 3478 (stun)
-- fail2ban
-    - includes configurable report to AbuseIPDB
-- block blacklisted IPs, default is 3 (moderate), configurable from 1-8
+This playbook configures:
 
-## Custom Configuration
+- **System Updates**: Automatic security updates (Ubuntu/Debian only)
+- **SSH Hardening**:
+  - Disable password authentication
+  - Disable root login
+  - Configure secure ciphers and MACs
+  - **Important**: Add your SSH keys before running to avoid lockout
+- **Firewall (UFW)**:
+  - Only allows ports: **22 (SSH), 80 (HTTP), 443 (HTTPS)**
+  - Default deny policy for all other traffic
+- **Fail2ban**:
+  - SSH brute-force protection
+  - Optional reporting to AbuseIPDB
+- **IP Blacklisting**:
+  - Automatic blocking of known malicious IPs
+  - Configurable blacklist level (1-8, default: 3)
+  - Based on [stamparm/ipsum](https://github.com/stamparm/ipsum)
 
-Adjust host-specific settings (domain, region, IP, etc.) directly in `inventory.ini` to suit your environment.
+## Prerequisites
+
+- Ansible installed on your control machine
+- Ubuntu/Debian target server(s)
+- Root or sudo access to target server(s)
+- SSH key pair for authentication
+
+## Configuration
+
+Adjust host-specific settings in `inventory.ini`:
+
+```ini
+[harden_servers]
+server1 ansible_host=YOUR_SERVER_IP ansible_user=root
+
+[harden_servers:vars]
+# IP blacklist level (1-8, higher = more restrictive)
+firewall_level=3
+# Report banned IPs to AbuseIPDB
+report_to_abuseipdb=false
+abuseipdb_apikey=
+```
+
+### Configuration Options
+
+- **firewall_level**: IP blacklist severity (1-8)
+  - 1-3: Moderate (recommended for most servers)
+  - 4-6: Strict (may block some legitimate traffic)
+  - 7-8: Very strict (only for high-security environments)
+- **report_to_abuseipdb**: Enable/disable reporting to [AbuseIPDB](https://www.abuseipdb.com/)
+- **abuseipdb_apikey**: Your API key from AbuseIPDB (if reporting enabled)
 
 ## Usage
 
 ```bash
-git clone https://github.com/eznix86/tailscale-derper-ansible.git
+git clone https://github.com/eznix86/hardern-server-ansible.git
 
-cd tailscale-derper-ansible
+cd hardern-server-ansible
 
-# Edit inventory.ini as needed
+# Copy and edit inventory
 cp inventory.ini.example inventory.ini
+# Edit inventory.ini with your server details
 
-ansible-playbook -i inventory.ini derper.yaml
+# Run the playbook
+ansible-playbook -i inventory.ini harden.yaml
 ```
 
-* `NOTES.txt` will be generated locally containing the DERP map snippet for Tailscale Access Control Panel.
-* If you use cloudflare, **disable the proxy**.
+## Post-Installation
 
-
-## Debugging
-
-To check if the DERP service on your node:
+### Verify Firewall Status
 
 ```bash
-systemctl status derper
-journalctl -u derper
+# Check UFW status
+sudo ufw status verbose
+
+# Should show:
+# - 22/tcp (SSH)
+# - 80/tcp (HTTP)
+# - 443/tcp (HTTPS)
 ```
 
-## Basic sysadmin stuff
+### Monitor Fail2ban
 
 ```bash
-# look ips which are blocked
-fail2ban-client status sshd
-# firewall status
-ufw status
-# blocked list from https://github.com/stamparm/ipsum
-ipset list
+# Check SSH jail status
+sudo fail2ban-client status sshd
+
+# View banned IPs
+sudo fail2ban-client get sshd banip
 ```
 
-Verify if your DERP is accessible:
+### Check IP Blacklist
 
 ```bash
-tailscale status # you should see what you specified as your derper_region_code
-tailscale netcheck # if your derper is close to you, you should see it first
-tailscale debug derp-map # you should see your config you added on tailscale
+# View blocked IP sets
+sudo ipset list
 ```
 
-If you want to use the existing DERP provided by tailscale if yours is down, set `"OmitDefaultRegions"` to `false`, it will always take the first one based on `tailscale netcheck`.
+### SSH Configuration
 
-For further things, RTFM: [https://tailscale.com/kb/1118/custom-derp-servers](https://tailscale.com/kb/1118/custom-derp-servers).
+After running the playbook, verify SSH access works with your keys before closing your current session:
 
-# Contributions
+```bash
+# Test SSH connection in a new terminal
+ssh -i ~/.ssh/your_key user@your_server
+```
 
-If you see something missing please contribute.
+## Troubleshooting
 
-# License
+### SSH Access Issues
+
+If you get locked out:
+1. Use your hosting provider's console/recovery mode
+2. Edit `/etc/ssh/sshd_config` to temporarily enable password auth
+3. Add your SSH public key to `~/.ssh/authorized_keys`
+4. Re-run the playbook
+
+### Firewall Blocking Legitimate Traffic
+
+If you need additional ports:
+
+Edit `roles/firewall/tasks/main.yml` and add:
+
+```yaml
+- name: Allow custom port
+  ufw:
+    rule: allow
+    port: YOUR_PORT
+    proto: tcp  # or udp
+  notify: reload ufw
+```
+
+### View Logs
+
+```bash
+# SSH authentication logs
+sudo journalctl -u ssh
+
+# Fail2ban logs
+sudo journalctl -u fail2ban
+
+# UFW logs
+sudo tail -f /var/log/ufw.log
+```
+
+## Customization
+
+### Adding Custom Roles
+
+The playbook structure supports additional roles:
+
+```yaml
+# harden.yaml
+roles:
+  - common
+  - ssh-hardening
+  - firewall
+  - fail2ban
+  - your-custom-role
+```
+
+### Adjusting Security Level
+
+Modify individual role tasks in `roles/*/tasks/main.yml` to adjust:
+- SSH hardening parameters
+- Firewall rules
+- Fail2ban configuration
+- IP blacklist aggressiveness
+
+## Contributing
+
+Contributions are welcome! Please feel free to submit pull requests or open issues for bugs and feature requests.
+
+## License
 
 [LICENSE](LICENSE)

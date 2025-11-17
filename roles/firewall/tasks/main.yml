@@ -6,7 +6,7 @@
     proto: tcp
   notify: reload ufw
 
-- name: Allow DERP TCP ports 80 and 443
+- name: Allow HTTP and HTTPS
   ufw:
     rule: allow
     port: "{{ item }}"
@@ -14,13 +14,6 @@
   loop:
     - 80
     - 443
-  notify: reload ufw
-
-- name: Allow STUN UDP 3478
-  ufw:
-    rule: allow
-    port: 3478
-    proto: udp
   notify: reload ufw
 
 - name: Enable UFW
@@ -54,7 +47,7 @@
     regexp: '^abuseipdb_apikey'
     line: "abuseipdb_apikey = {{ abuseipdb_apikey }}"
   when:
-    - report_to_abuseipdb | default(false)
+    - report_to_abuseipdb | default(false) | bool
     - abuseipdb_apikey is defined
     - abuseipdb_apikey | trim | length > 0
   notify: reload fail2ban

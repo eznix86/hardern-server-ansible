@@ -1,9 +1,8 @@
 ---
-- hosts: derp_servers
+- hosts: harden_servers
   become: yes
   roles:
     - common
     - ssh-hardening
     - firewall
     - fail2ban
-    - derper
